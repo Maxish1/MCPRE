@@ -1,69 +1,80 @@
-
-name: MCPRE Android Native Build
+name: Android native build
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    paths:
+      - '**.zip'
+      - '.github/workflows/android-native.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find and unzip MCPRE source
+      - name: Unzip project source
         shell: bash
         run: |
-          ZIP_FILE=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name '*.zip' | head -n 1)
+          set -euo pipefail
 
+          ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name '*.zip' | head -n 1)"
           if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: No ZIP file found in repository root"
+            echo "ERROR: No project ZIP found in repository root."
             exit 1
           fi
 
-          mkdir -p "$RUNNER_TEMP/mcpre-source"
-          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/mcpre-source"
+          mkdir -p "$RUNNER_TEMP/mcpre-unpacked"
+          unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/mcpre-unpacked"
 
-          CARGO_FILE=$(find "$RUNNER_TEMP/mcpre-source" -name Cargo.toml -not -path '*/target/*' | head -n 1)
-
+          CARGO_FILE="$(find "$RUNNER_TEMP/mcpre-unpacked" -name Cargo.toml -type f | head -n 1)"
           if [ -z "$CARGO_FILE" ]; then
-            echo "ERROR: Cargo.toml not found after extraction"
+            echo "ERROR: ZIP does not contain Cargo.toml."
             exit 1
           fi
 
-          echo "MCPRE_ROOT=$(dirname "$CARGO_FILE")" >> "$GITHUB_ENV"
-          echo "Extracted: $ZIP_FILE"
+          SOURCE_DIR="$(dirname "$CARGO_FILE")"
+          rsync -a --exclude='.git/' "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
 
-      - name: Setup Rust
+          if [ ! -f "$GITHUB_WORKSPACE/Cargo.toml" ]; then
+            echo "ERROR: Cargo.toml was not copied to repository root."
+            exit 1
+          fi
+
+      - name: Install Rust and Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: armv7-linux-androideabi,aarch64-linux-android
 
-      - name: Setup Android SDK
+      - name: Set up Android SDK
         uses: android-actions/setup-android@v3
-        with:
-          packages: |
-            platform-tools
-            cmdline-tools;latest
-            ndk;26.1.10909125
+
+      - name: Accept Android SDK licences
+        shell: bash
+        run: yes | sdkmanager --licenses
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "ndk;26.1.10909125"
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: Build ARM32 and ARM64
-        working-directory: ${{ env.MCPRE_ROOT }}
+      - name: Build ARM32 and ARM64 native libraries
         run: |
           cargo ndk \
             -t armeabi-v7a \
             -t arm64-v8a \
-            -o "$GITHUB_WORKSPACE/android-libs" \
+            -o android/app/src/main/jniLibs \
             build --release -p mcpre-android
 
       - name: Upload native libraries
         uses: actions/upload-artifact@v4
         with:
-          name: MCPRE-Android-Native
-          path: android-libs/
+          name: mcpre-android-native-libs
+          path: android/app/src/main/jniLibs/
+          if-no-files-found: error
