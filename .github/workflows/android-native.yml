@@ -1,51 +1,69 @@
-name: Android native build
+
+name: MCPRE Android Native Build
 
 on:
   workflow_dispatch:
   push:
-    paths:
-      - '**.zip'
-      - '.github/workflows/android-native.yml'
+    branches: [main, master]
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Unzip project source
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and unzip MCPRE source
         shell: bash
         run: |
-          set -euo pipefail
-          ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name '*.zip' | head -n 1)"
+          ZIP_FILE=$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name '*.zip' | head -n 1)
+
           if [ -z "$ZIP_FILE" ]; then
-            echo "No project ZIP found in the repository root."
-            echo "Commit MCPRE_Rust_Starter.zip (or another .zip file) to the repository root."
+            echo "ERROR: No ZIP file found in repository root"
             exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/mcpre-unpacked"
-          unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/mcpre-unpacked"
-          SOURCE_DIR="$RUNNER_TEMP/mcpre-unpacked"
-          if [ -f "$SOURCE_DIR/MCPRE/Cargo.toml" ]; then
-            SOURCE_DIR="$SOURCE_DIR/MCPRE"
-          fi
-          if [ ! -f "$SOURCE_DIR/Cargo.toml" ]; then
-            echo "ZIP does not contain a Cargo.toml at its root or inside MCPRE/."
+
+          mkdir -p "$RUNNER_TEMP/mcpre-source"
+          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/mcpre-source"
+
+          CARGO_FILE=$(find "$RUNNER_TEMP/mcpre-source" -name Cargo.toml -not -path '*/target/*' | head -n 1)
+
+          if [ -z "$CARGO_FILE" ]; then
+            echo "ERROR: Cargo.toml not found after extraction"
             exit 1
           fi
-          rsync -a --exclude='.git/' "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
-      - uses: dtolnay/rust-toolchain@stable
+
+          echo "MCPRE_ROOT=$(dirname "$CARGO_FILE")" >> "$GITHUB_ENV"
+          echo "Extracted: $ZIP_FILE"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
           targets: armv7-linux-androideabi,aarch64-linux-android
-      - uses: android-actions/setup-android@v3
-      - name: Install NDK
-        run: yes | sdkmanager --licenses
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            cmdline-tools;latest
+            ndk;26.1.10909125
+
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
-      - name: Build ARM32 and ARM64 native libraries
+
+      - name: Build ARM32 and ARM64
+        working-directory: ${{ env.MCPRE_ROOT }}
         run: |
-          cargo ndk -t armeabi-v7a -t arm64-v8a -o android/app/src/main/jniLibs build --release -p mcpre-android
+          cargo ndk \
+            -t armeabi-v7a \
+            -t arm64-v8a \
+            -o "$GITHUB_WORKSPACE/android-libs" \
+            build --release -p mcpre-android
+
       - name: Upload native libraries
         uses: actions/upload-artifact@v4
         with:
-          name: mcpre-android-native-libs
-          path: android/app/src/main/jniLibs/
+          name: MCPRE-Android-Native
+          path: android-libs/
