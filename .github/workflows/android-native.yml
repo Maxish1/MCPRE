@@ -1,84 +1,51 @@
-name: Extract and Build MPRE APK
+name: Android native build
 
 on:
+  workflow_dispatch:
   push:
     paths:
-      - "MPRE-starter.zip"
-      - ".github/workflows/android.yml"
-  workflow_dispatch:
-
-permissions:
-  contents: read
+      - '**.zip'
+      - '.github/workflows/android-native.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Extract MPRE source ZIP
+      - uses: actions/checkout@v4
+      - name: Unzip project source
         shell: bash
         run: |
           set -euo pipefail
-          ZIP_FILE="$GITHUB_WORKSPACE/MPRE-starter.zip"
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::MPRE-starter.zip is missing from the repository root."
+          ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name '*.zip' | head -n 1)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No project ZIP found in the repository root."
+            echo "Commit MCPRE_Rust_Starter.zip (or another .zip file) to the repository root."
             exit 1
           fi
-          mkdir -p "$GITHUB_WORKSPACE/mpre-source"
-          unzip -q "$ZIP_FILE" -d "$GITHUB_WORKSPACE/mpre-source"
-          PROJECT_DIR="$(find "$GITHUB_WORKSPACE/mpre-source" -name Cargo.toml -printf '%h\n' | head -n 1)"
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "::error::Could not find Cargo.toml inside MPRE-starter.zip"
+          mkdir -p "$RUNNER_TEMP/mcpre-unpacked"
+          unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/mcpre-unpacked"
+          SOURCE_DIR="$RUNNER_TEMP/mcpre-unpacked"
+          if [ -f "$SOURCE_DIR/MCPRE/Cargo.toml" ]; then
+            SOURCE_DIR="$SOURCE_DIR/MCPRE"
+          fi
+          if [ ! -f "$SOURCE_DIR/Cargo.toml" ]; then
+            echo "ZIP does not contain a Cargo.toml at its root or inside MCPRE/."
             exit 1
           fi
-          echo "MPRE_PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Found project: $PROJECT_DIR"
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
+          rsync -a --exclude='.git/' "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK
-        run: sdkmanager "ndk;26.1.10909125"
-
-      - name: Set up Rust for Android ARM32
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: armv7-linux-androideabi
-
+          targets: armv7-linux-androideabi,aarch64-linux-android
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK
+        run: yes | sdkmanager --licenses
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
-
-      - name: Compile Rust native library
-        shell: bash
+      - name: Build ARM32 and ARM64 native libraries
         run: |
-          set -euo pipefail
-          cd "$MPRE_PROJECT_DIR"
-          cargo ndk -t armeabi-v7a -o android/app/src/main/jniLibs build --release
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.2"
-
-      - name: Compile Android APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$MPRE_PROJECT_DIR/android"
-          gradle --no-daemon assembleDebug
-
-      - name: Upload APK artifact
+          cargo ndk -t armeabi-v7a -t arm64-v8a -o android/app/src/main/jniLibs build --release -p mcpre-android
+      - name: Upload native libraries
         uses: actions/upload-artifact@v4
         with:
-          name: MPRE-debug-APK
-          path: ${{ env.MPRE_PROJECT_DIR }}/android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          name: mcpre-android-native-libs
+          path: android/app/src/main/jniLibs/

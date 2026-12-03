@@ -1,0 +1,38 @@
+name: Rust CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project source
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name '*.zip' | head -n 1)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No project ZIP found in the repository root."
+            echo "Commit MCPRE_Rust_Starter.zip (or another .zip file) to the repository root."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/mcpre-unpacked"
+          unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/mcpre-unpacked"
+          SOURCE_DIR="$RUNNER_TEMP/mcpre-unpacked"
+          if [ -f "$SOURCE_DIR/MCPRE/Cargo.toml" ]; then
+            SOURCE_DIR="$SOURCE_DIR/MCPRE"
+          fi
+          if [ ! -f "$SOURCE_DIR/Cargo.toml" ]; then
+            echo "ZIP does not contain a Cargo.toml at its root or inside MCPRE/."
+            exit 1
+          fi
+          rsync -a --exclude='.git/' "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test workspace
+        run: cargo test --workspace
+      - name: Check formatting
+        run: cargo fmt --all -- --check
