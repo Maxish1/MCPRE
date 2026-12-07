@@ -3,7 +3,7 @@
 resolver = "2"
 
 members = [
-    "crates/mcpre-core",
+ "crates/mcpre-core",
     "crates/mcpre-world",
     "crates/mcpre-blocks",
     "crates/mcpre-items",
@@ -15,6 +15,11 @@ members = [
     "crates/mcpre-protocol",
     "crates/mcpre-assets",
     "crates/mcpre-platform-android",
+    "crates/mcpre-inventory",
+"crates/mcpre-crafting",
+"crates/mcpre-player",
+"crates/mcpre-worldgen",
+   
 ]
 
 [workspace.package]
