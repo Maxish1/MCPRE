@@ -1,0 +1,35 @@
+# Rust build output
+/target/
+**/target/
+
+# Android build output
+/android/.gradle/
+/android/**/build/
+/android/local.properties
+*.apk
+*.aab
+*.dex
+
+# Native compiled libraries
+*.so
+*.a
+*.o
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# OS temporary files
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+
+# Rust backup files
+*.rs.bk
+
+# Environment secrets
+.env
+.env.*
+!.env.example
