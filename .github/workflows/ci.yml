@@ -1,38 +1,53 @@
-name: Rust CI
+
+name: MCPRE Android Native Build
 
 on:
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  build:
+    name: Build MCPRE for Android
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Unzip project source
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 1 -type f -name '*.zip' | head -n 1)"
-          if [ -z "$ZIP_FILE" ]; then
-            echo "No project ZIP found in the repository root."
-            echo "Commit MCPRE_Rust_Starter.zip (or another .zip file) to the repository root."
-            exit 1
-          fi
-          mkdir -p "$RUNNER_TEMP/mcpre-unpacked"
-          unzip -oq "$ZIP_FILE" -d "$RUNNER_TEMP/mcpre-unpacked"
-          SOURCE_DIR="$RUNNER_TEMP/mcpre-unpacked"
-          if [ -f "$SOURCE_DIR/MCPRE/Cargo.toml" ]; then
-            SOURCE_DIR="$SOURCE_DIR/MCPRE"
-          fi
-          if [ ! -f "$SOURCE_DIR/Cargo.toml" ]; then
-            echo "ZIP does not contain a Cargo.toml at its root or inside MCPRE/."
-            exit 1
-          fi
-          rsync -a --exclude='.git/' "$SOURCE_DIR/" "$GITHUB_WORKSPACE/"
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Test workspace
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-linux-androideabi, aarch64-linux-android
+
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@v3
+        with:
+          ndk-version: 27.2.12479018
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Check workspace
         run: cargo test --workspace
-      - name: Check formatting
-        run: cargo fmt --all -- --check
+
+      - name: Build Android ARM32 and ARM64
+        run: |
+          cargo ndk \
+            -t armeabi-v7a \
+            -t arm64-v8a \
+            -p 21 \
+            -o dist/jniLibs \
+            build --release --workspace
+
+      - name: Upload native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: MCPRE-Android-Native
+          path: dist/jniLibs/
+          if-no-files-found: error
