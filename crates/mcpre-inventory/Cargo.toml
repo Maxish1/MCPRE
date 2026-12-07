@@ -1,0 +1,11 @@
+[package]
+name = "mcpre-inventory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+mcpre-items = { path = "../mcpre-items" }
+
+[lib]
+crate-type = ["rlib"]
