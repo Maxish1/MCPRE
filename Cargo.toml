@@ -1,10 +1,19 @@
+
 [workspace]
 resolver = "2"
+
 members = [
     "crates/mcpre-core",
     "crates/mcpre-world",
+    "crates/mcpre-blocks",
+    "crates/mcpre-items",
+    "crates/mcpre-entities",
+    "crates/mcpre-physics",
     "crates/mcpre-renderer",
+    "crates/mcpre-audio",
     "crates/mcpre-network",
+    "crates/mcpre-protocol",
+    "crates/mcpre-assets",
     "crates/mcpre-platform-android",
 ]
 
@@ -12,3 +21,29 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+
+[workspace.dependencies]
+thiserror = "2"
+log = "0.4"
+```
+
+## Full planned crate list
+
+| Crate | Purpose |
+|---|---|
+| `mcpre-core` | Main engine |
+| `mcpre-world` | Worlds and chunks |
+| `mcpre-blocks` | Block registry |
+| `mcpre-items` | Items and inventory |
+| `mcpre-entities` | Mobs and entities |
+| `mcpre-physics` | Movement and collision |
+| `mcpre-renderer` | Graphics |
+| `mcpre-audio` | Sound |
+| `mcpre-network` | Multiplayer |
+| `mcpre-protocol` | Bedrock protocol |
+| `mcpre-assets` | Asset management |
+| `mcpre-platform-android` | Android integration |
+
+<badge color="success">Workspace structure defined</badge>
+
+**Important:** Every listed crate must have its own `Cargo.toml` and `src/lib.rs` before Cargo can build the whole workspace. The dependencies are shared declarations, not automatically used by every crate.
